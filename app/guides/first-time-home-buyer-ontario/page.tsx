@@ -272,10 +272,7 @@ export default function FirstTimeHomeBuyerOntarioPage() {
             <div>
               <h2 className="font-heading text-3xl text-brand-900">Keep your documents organized</h2>
               <p className="mt-3 text-sm leading-7 text-brand-700 sm:text-base">
-                First-time buyers often underestimate how many files pile up throughout the process. HomeScope GTA can
-                serve as a practical document hub for tracking approvals, signed agreements, inspection notes, receipts,
-                and closing paperwork in one place instead of across scattered email threads and downloads. First-time
-                buyers can also use the{" "}
+                Keep a private folder for each address that reaches the offer stage. Save the signed agreement separately from drafts so you can find the version your lawyer needs. Use the{" "}
                 <a
                   href="/guides/organize-real-estate-documents-canada"
                   className="font-semibold text-brand-900 underline underline-offset-4"

@@ -19,29 +19,6 @@ export function SiteStructuredData() {
     }))
   };
 
-  const realEstateAgentSchema = {
-    "@context": "https://schema.org",
-    "@type": "RealEstateAgent",
-    "@id": `${siteUrl}#real-estate-agent`,
-    name: SITE_CONFIG.name,
-    alternateName: ["HomeScopeGTA", "Home Scope GTA"],
-    url: siteUrl,
-    logo: logoUrl,
-    email: SITE_CONFIG.contactEmail,
-    parentOrganization: {
-      "@id": `${siteUrl}#organization`
-    },
-    areaServed: SITE_CONFIG.primaryMarkets.map((city) => ({
-      "@type": "City",
-      name: city
-    })),
-    address: {
-      "@type": "PostalAddress",
-      addressRegion: "ON",
-      addressCountry: "CA"
-    }
-  };
-
   const websiteSchema = {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -62,7 +39,6 @@ export function SiteStructuredData() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(realEstateAgentSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }} />
     </>
   );

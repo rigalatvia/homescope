@@ -15,7 +15,7 @@ import { useSavedSearches } from "@/hooks/useSavedSearches";
 export function DashboardShell() {
   const { user, loading, signOutUser } = useAuth();
   const {
-    savedListings,
+    savedListings, temporary, syncFailed, retrySync, moreHomes, loadMore,
     loading: savedHomesLoading,
     error,
     removeHome,
@@ -30,6 +30,8 @@ export function DashboardShell() {
     updateAlerts,
     isPending: isSavedSearchPending
   } = useSavedSearches();
+
+  const moreButton = moreHomes && <button type="button" onClick={loadMore} className="mt-4 font-semibold underline">Show more saved homes</button>;
 
   if (loading) {
     return (
@@ -50,10 +52,10 @@ export function DashboardShell() {
     return (
       <section className="site-container py-12 sm:py-16">
         <div className="mx-auto max-w-3xl rounded-[2rem] border border-brand-100 bg-white p-8 text-center shadow-soft sm:p-12">
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand-600">Dashboard Access</p>
-          <h1 className="mt-3 font-heading text-4xl text-brand-900 sm:text-5xl">Sign in to view your dashboard</h1>
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand-600">Saved Homes</p>
+          <h1 className="mt-3 font-heading text-4xl text-brand-900 sm:text-5xl">Your saved homes</h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-8 text-brand-700">
-            Save homes, searches, alerts, and showing requests.
+            {temporary ? "Saved homes are available in this tab only." : "Guest favourites are saved in this browser."} Sign in with Google to add them to your account.
           </p>
           <div className="mt-8 flex justify-center">
             <SignInButton
@@ -61,6 +63,10 @@ export function DashboardShell() {
               className="inline-flex items-center gap-2 rounded-full bg-brand-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-800"
             />
           </div>
+        </div>
+        <div className="mt-6">
+          <SavedHomesSection savedListings={savedListings} loading={savedHomesLoading} error={error} onRemove={removeHome} isPending={isSavedHomePending} />
+          {moreButton}
         </div>
       </section>
     );
@@ -84,7 +90,8 @@ export function DashboardShell() {
             <p className="mt-3 text-base leading-8 text-brand-700">Continue your search</p>
           </div>
 
-          <SavedHomesSection
+          {syncFailed && <p role="alert">Some guest favourites still need to sync. <button type="button" onClick={retrySync} className="underline">Retry sync</button></p>}
+          <SavedHomesSection key={user.uid}
             savedListings={savedListings}
             loading={savedHomesLoading}
             error={error}
@@ -92,6 +99,8 @@ export function DashboardShell() {
             onUpdateNotes={updateNotes}
             isPending={isSavedHomePending}
           />
+
+          {moreButton}
 
           <SavedSearchesSection
             savedSearches={savedSearches}

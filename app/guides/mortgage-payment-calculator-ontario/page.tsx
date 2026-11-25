@@ -116,6 +116,12 @@ export default function MortgagePaymentCalculatorOntarioPage() {
         />
       </div>
 
+      <section className="rounded-2xl border border-brand-100 bg-white p-6">
+        <h2 className="font-heading text-2xl text-brand-900">Compare two homes on the same assumptions</h2>
+        <p className="mt-3 leading-7">Use the same down payment, rate and amortization for both addresses. Record each estimated payment, then add the property tax and any condo fees for that address. If a cost is missing from the listing, flag it for the showing before deciding which home fits your budget.</p>
+        <p className="mt-3 leading-7">A lender reviews your finances and the property before giving final approval. <a className="underline" href="https://www.canada.ca/en/financial-consumer-agency/services/mortgages/preapproval-qualify-mortgage.html">Read the Financial Consumer Agency of Canada guide to mortgage preapproval.</a></p>
+      </section>
+
       <FAQSection items={faqItems} />
 
       <CTASection

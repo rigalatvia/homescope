@@ -17,6 +17,7 @@ interface ManualSyncBody {
   connectorKind?: MLSConnectorKind;
   sinceIso?: string;
   resetCursorToFirstPage?: boolean;
+  cleanupRun?: string;
 }
 
 export async function POST(request: Request) {
@@ -44,22 +45,20 @@ export async function POST(request: Request) {
       const result = await runMLSSync(mode, {
         connectorKind: body.connectorKind,
         sinceIso: body.sinceIso,
-        // The admin UI loops cleanup requests until the saved cursor reaches the
-        // end. One page per HTTP response avoids hosting-proxy timeouts.
-        cleanupMaxPagesPerRun: mode === "cleanup" ? 1 : undefined
+        cleanupRun: mode === "cleanup" ? body.cleanupRun : undefined
       });
 
       await firestore.collection(SETTINGS_COLLECTION).doc(MANUAL_STATUS_DOC_ID).set(
         {
           lastRunAt: new Date().toISOString(),
           lastRunMode: mode,
-          lastRunStatus: "success",
+          lastRunStatus: result.complete === false ? "partial" : "success",
           lastRunCounts: {
             fetched: result.stats.fetched,
             filtered: result.stats.filtered,
             created: result.stats.created,
             updated: result.stats.updated,
-            deleted: 0,
+            deleted: result.stats.deleted ?? 0,
             archived: result.stats.archived,
             failed: result.stats.failed
           },
@@ -77,7 +76,7 @@ export async function POST(request: Request) {
             filtered: result.stats.filtered,
             created: result.stats.created,
             updated: result.stats.updated,
-            deleted: 0,
+            deleted: result.stats.deleted ?? 0,
             archived: result.stats.archived,
             failed: result.stats.failed
           },

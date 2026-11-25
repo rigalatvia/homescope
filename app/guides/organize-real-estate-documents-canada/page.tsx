@@ -30,7 +30,7 @@ const faqItems = [
 ];
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "How to Organize Real Estate Documents Canada | HomeScope GTA - Real Estate Listings & Document Hub Ontario",
+  title: "How to Organize Real Estate Documents Canada | HomeScope GTA",
   description:
     "Learn how to organize real estate documents in Canada using a simple system for buyers, renters, and homeowners.",
   path: "/guides/organize-real-estate-documents-canada",
@@ -186,14 +186,13 @@ export default function OrganizeRealEstateDocumentsCanadaPage() {
 
         <GuideSectionCard
           eyebrow="Platform"
-          title="Use a dedicated platform"
+          title="Keep a record of what you sent"
           icon={HardDrive}
-          description="HomeScope GTA can act as a centralized document hub for Ontario buyers, renters, and homeowners who want a cleaner way to manage approvals, agreements, statements, and property paperwork alongside their search."
+          description="Keep a submission log in your own private folder. If you apply for two rentals in one week, one row per address helps you find the exact version each recipient received."
           bullets={[
-            "Approvals and supporting documents",
-            "Leasing forms and reference files",
-            "Closing records and ownership paperwork",
-            "A more practical workflow connected to listings and guides"
+            "Record the address, recipient, date sent and filename",
+            "Keep the submitted copy separate from your editable draft",
+            "Record follow-up requests alongside the original submission"
           ]}
         />
       </div>
@@ -202,7 +201,7 @@ export default function OrganizeRealEstateDocumentsCanadaPage() {
 
       <CTASection
         title="Create a document system that makes your next move easier"
-        description="Use HomeScope GTA to keep listings, approvals, lease paperwork, and long-term property records connected in one cleaner workflow."
+        description="Save homes in your dashboard and use listing notes for showing questions. Keep identity documents and signed paperwork in your own secure storage."
         links={[
           { href: "/", label: "Explore HomeScope GTA" },
           { href: "/guides", label: "Browse More Guides", variant: "secondary" }

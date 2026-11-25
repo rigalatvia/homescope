@@ -14,7 +14,7 @@ interface SavedHomesSectionProps {
   loading: boolean;
   error: string | null;
   onRemove: (listingId: string) => Promise<void>;
-  onUpdateNotes: (listingId: string, notes: string) => Promise<void>;
+  onUpdateNotes?: (listingId: string, notes: string) => Promise<void>;
   isPending: (listingId: string) => boolean;
 }
 
@@ -58,6 +58,7 @@ export function SavedHomesSection({
         </Link>
       </div>
 
+      {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
       {loading ? (
         <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, index) => (
@@ -80,9 +81,6 @@ export function SavedHomesSection({
         </div>
       ) : (
         <>
-          {error ? (
-            <p className="mt-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
-          ) : null}
           <SavedHomesComparison
             selectedListings={selectedCompareListings}
             onClear={() => setSelectedCompareIds([])}
@@ -130,7 +128,7 @@ function SavedHomeCard({
   pending: boolean;
   onToggleCompare: (listingId: string) => void;
   onRemove: (listingId: string) => Promise<void>;
-  onUpdateNotes: (listingId: string, notes: string) => Promise<void>;
+  onUpdateNotes?: (listingId: string, notes: string) => Promise<void>;
 }) {
   const [notesDraft, setNotesDraft] = useState(savedHome.notes);
   const [notesStatus, setNotesStatus] = useState("");
@@ -141,6 +139,7 @@ function SavedHomeCard({
   }, [savedHome.notes]);
 
   const saveNotes = async () => {
+    if (!onUpdateNotes) return;
     try {
       await onUpdateNotes(savedHome.listingId, notesDraft);
       setNotesError("");
@@ -230,7 +229,7 @@ function SavedHomeCard({
           </button>
         </div>
 
-        <div className="rounded-2xl border border-brand-100 bg-brand-50/50 p-4">
+        {onUpdateNotes && <div className="rounded-2xl border border-brand-100 bg-brand-50/50 p-4">
           <label className="block">
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-600">Private Notes</span>
             <textarea
@@ -262,7 +261,7 @@ function SavedHomeCard({
           </div>
           {notesStatus ? <p className="mt-2 text-xs font-semibold text-emerald-700">{notesStatus}</p> : null}
           {notesError ? <p className="mt-2 text-xs font-semibold text-red-700">{notesError}</p> : null}
-        </div>
+        </div>}
       </div>
     </article>
   );

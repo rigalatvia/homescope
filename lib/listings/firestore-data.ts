@@ -299,7 +299,7 @@ function mapMLSListingToUIListing(raw: MLSListingFirestoreDocument): Listing {
     squareFootage: formatSquareFootage(raw),
     propertyType: mapOwnershipType(raw),
     transactionType: parseTransactionType(raw),
-    description: raw.publicRemarks || "Listing description will be available shortly.",
+    description: raw.publicRemarks || "The listing provider has not supplied a description.",
     images: images.length > 0 ? images : [FALLBACK_IMAGE],
     isPubliclyAdvertisable: raw.isVisible === true,
     status: raw.status === "active" ? "active" : "pending",

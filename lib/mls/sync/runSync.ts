@@ -8,7 +8,7 @@ import { clearMLSSyncStop } from "@/lib/mls/sync/stopSignal";
 
 export async function runMLSSync(
   mode: MLSSyncMode,
-  params?: { connectorKind?: MLSConnectorKind; sinceIso?: string; cleanupMaxPagesPerRun?: number }
+  params?: { connectorKind?: MLSConnectorKind; sinceIso?: string; cleanupRun?: string }
 ): Promise<MLSSyncResult> {
   await ensureServerSecretsLoaded();
   return withSyncLease(async () => {
@@ -19,7 +19,7 @@ export async function runMLSSync(
         connectorKind: params?.connectorKind,
         since: params?.sinceIso ? new Date(params.sinceIso) : undefined
       });
-  }
-  return runStaleCleanup(params?.connectorKind, { maxPagesPerRun: params?.cleanupMaxPagesPerRun });
+    }
+    return runStaleCleanup(params?.connectorKind, { permanent: true, cleanupRun: params?.cleanupRun });
   });
 }

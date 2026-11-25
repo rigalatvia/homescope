@@ -81,7 +81,7 @@ export default function LeaseDocumentsGuidePage() {
       relatedLinks={[
         { href: "/", label: "Home", description: "Return to the main HomeScope GTA experience." },
         { href: "/guides", label: "All Guides", description: "Browse more Ontario buyer and renter resources." },
-        { href: "/listings", label: "Listings", description: "Search rental listings once your package is ready." },
+        { href: "/listings?transactionType=lease", label: "Listings", description: "Search rental listings once your package is ready." },
         {
           href: "/guides/leasing",
           label: "Ontario Leasing Guide",
@@ -203,7 +203,7 @@ export default function LeaseDocumentsGuidePage() {
         title="Prepare your rental package before the right listing appears"
         description="Organize the documents needed to rent, review the Ontario rental application separately when needed, and browse GTA lease listings with less last-minute stress."
         links={[
-          { href: "/listings", label: "Browse Lease Listings" },
+          { href: "/listings?transactionType=lease", label: "Browse Lease Listings" },
           { href: "/guides/rental-application-ontario", label: "Ontario Rental Application Form 410 PDF", variant: "secondary" }
         ]}
       />

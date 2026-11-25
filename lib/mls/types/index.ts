@@ -188,6 +188,7 @@ export interface MLSFetchedPage<TItem> {
 }
 
 export interface MLSSyncStats {
+  deleted?: number;
   fetched: number;
   filtered: number;
   normalized: number;
@@ -205,7 +206,20 @@ export interface MLSSyncStats {
   failed: number;
 }
 
+export interface CleanupProgress {
+  run: string;
+  phase: "feed" | "verify" | "delete" | "complete" | "invalid";
+  pages: number;
+  feedRows: number;
+  checked: number;
+  deleted: number;
+  failures: number;
+  estimatedTotal: number;
+  pendingConfirmed: number;
+}
+
 export interface MLSSyncResult {
+  cleanupProgress?: CleanupProgress;
   complete?: boolean;
   mode: MLSSyncMode;
   startedAt: string;

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { logSyncInfo, logSyncWarn } from "@/lib/mls/utils/logger";
 import { verifiedDdfOffice } from "@/lib/mls/config/listing-offices";
 import { withRetry } from "@/lib/mls/utils/retry";
@@ -137,6 +138,81 @@ export class DdfTrebFeedConnector implements MLSFeedConnector {
     };
   }
 
+  cleanupScope() {
+    const base = new URL(this.config.listingsUrl);
+    if (base.search || base.hash || base.username || base.password || !/\/Property\/?$/i.test(base.pathname)) {
+      throw new Error("Manual cleanup requires an unfiltered DDF Property endpoint.");
+    }
+    return createHash("sha256").update(JSON.stringify([this.config.listingsUrl, this.config.tokenUrl,
+      this.config.clientId, this.config.scope, this.sourceSystem, this.activeCleanupFilter()])).digest("hex");
+  }
+
+  private activeCleanupFilter() {
+    return "(" + buildDefaultResidentialFilter() + ") and StandardStatus eq 'Active'";
+  }
+
+  private async countedPropertyPage(url: URL) {
+    const payload = await this.fetchListingsPage(url.toString(), undefined, true);
+    if (!isJsonObject(payload) || !Array.isArray(payload.value) ||
+        typeof payload["@odata.count"] !== "number" || !Number.isSafeInteger(payload["@odata.count"]) ||
+        payload["@odata.count"] < 0) throw new Error("Expected a counted DDF Property page.");
+    const continuation = payload["@odata.nextLink"];
+    if (continuation !== undefined && (typeof continuation !== "string" || !continuation.trim())) {
+      throw new Error("Invalid DDF continuation.");
+    }
+    return { rows: extractListingsArray(payload), next: continuation as string | undefined, total: payload["@odata.count"] };
+  }
+
+  private checkedCleanupUrl(raw: string) {
+    const base = new URL(this.config.listingsUrl);
+    const url = new URL(raw, base);
+    if (url.origin !== base.origin || url.pathname !== base.pathname || url.username || url.password ||
+        url.searchParams.get("$filter") !== this.activeCleanupFilter() ||
+        url.searchParams.get("$orderby") !== "ListingKey asc") throw new Error("DDF cleanup coverage changed.");
+    return url;
+  }
+
+  async fetchVerifiedActivePage(cursor: string | null) {
+    const url = cursor ? this.checkedCleanupUrl(cursor) : new URL(this.config.listingsUrl);
+    if (!cursor) {
+      url.searchParams.set("$filter", this.activeCleanupFilter());
+      url.searchParams.set("$orderby", "ListingKey asc");
+      url.searchParams.set("$count", "true");
+    }
+    const page = await this.countedPropertyPage(url);
+    const items = page.rows.map((row, i) => {
+      if (typeof row.ListingKey !== "string" || !row.ListingKey.trim() || row.StandardStatus !== "Active") {
+        throw new Error("DDF returned an unexpected active listing identity or status.");
+      }
+      return this.mapDdfRecordToRawListing(row, i);
+    });
+    return { items, total: page.total, next: page.next ? this.checkedCleanupUrl(page.next).toString() : null };
+  }
+
+  async confirmAbsentKeys(keys: string[], witness: string) {
+    const url = new URL(this.config.listingsUrl);
+    const requested = new Set([...keys, witness]);
+    url.searchParams.set("$filter", [...requested].map(key => "ListingKey eq '" + key.replaceAll("'", "''") + "'").join(" or "));
+    url.searchParams.set("$select", "ListingKey,StandardStatus");
+    url.searchParams.set("$count", "true");
+    url.searchParams.set("$top", String(requested.size));
+    const { rows, next, total } = await this.countedPropertyPage(url);
+    if (next || total !== rows.length) throw new Error("Incomplete DDF candidate recheck.");
+    const absent = new Set(keys);
+    const returned = new Set<string>();
+    let witnessActive = false;
+    for (const row of rows) {
+      const key = row.ListingKey;
+      if (typeof key !== "string" || !requested.has(key) || returned.has(key)) throw new Error("Unexpected DDF recheck identity.");
+      returned.add(key);
+      if (key === witness && row.StandardStatus === "Active") witnessActive = true;
+      // Retain any returned property, including ambiguous or transitional statuses.
+      absent.delete(key);
+    }
+    if (!witnessActive) throw new Error("DDF recheck could not confirm the active control listing.");
+    return absent;
+  }
+
   async healthCheck(): Promise<MLSConnectorHealth> {
     try {
       const rows = await this.fetchPaginated(undefined, { page: 1, pageSize: 1 });
@@ -269,12 +345,14 @@ export class DdfTrebFeedConnector implements MLSFeedConnector {
     return url.toString();
   }
 
-  private async fetchListingsPage(url: string, since?: Date): Promise<unknown> {
+  private async fetchListingsPage(url: string, since?: Date, verifiedCleanup = false): Promise<unknown> {
     const token = await this.getValidAccessToken();
     const attemptRequest = async (): Promise<unknown> => {
       const response = await this.fetchWithTimeout(url, {
         method: "GET",
+        ...(verifiedCleanup && { redirect: "error" }),
         headers: {
+          ...(verifiedCleanup && { Prefer: "odata.maxpagesize=50" }),
           Accept: "application/json",
           Authorization: `Bearer ${token}`
         }
@@ -285,7 +363,9 @@ export class DdfTrebFeedConnector implements MLSFeedConnector {
         const refreshedToken = await this.getValidAccessToken();
         const retryResponse = await this.fetchWithTimeout(url, {
           method: "GET",
+          ...(verifiedCleanup && { redirect: "error" }),
           headers: {
+            ...(verifiedCleanup && { Prefer: "odata.maxpagesize=50" }),
             Accept: "application/json",
             Authorization: `Bearer ${refreshedToken}`
           }

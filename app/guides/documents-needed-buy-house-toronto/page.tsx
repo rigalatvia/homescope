@@ -269,10 +269,10 @@ export default function DocumentsNeededToBuyHouseTorontoPage() {
         />
 
         <GuideSectionCard
-          eyebrow="HomeScope GTA"
-          title="Keep everything in one place"
+          eyebrow="Before closing"
+          title="Prepare a closing folder"
           icon={FileText}
-          description="HomeScope GTA can help Toronto buyers organize financial, property, and legal documents in one system so the latest approval letter, signed agreement, or closing file is always easier to find."
+          description="Keep a private folder for the purchase. File amendments beside the agreement they change, and label each signed version with its date so you can retrieve it when your lawyer calls."
           bullets={[
             "Mortgage letters and lender requests",
             "Offer documents and amendments",

@@ -197,7 +197,7 @@ export default function BuyingGuidePage() {
 
       <CTASection
         title="Turn your buying plan into a more organized search"
-        description="Use HomeScope GTA to browse listings, stay on top of approvals, and keep offer and closing records easier to manage from the first showing onward."
+        description="Browse homes for sale, compare your saved homes and request a showing from the listing you want to visit."
         links={[
           { href: "/listings", label: "Browse GTA Listings" },
           { href: "/guides/first-time-home-buyer-ontario", label: "View Detailed Buyer Checklist", variant: "secondary" }

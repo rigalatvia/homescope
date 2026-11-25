@@ -4,6 +4,7 @@ import { ArrowRight, BriefcaseBusiness, Calculator, ClipboardCheck, KeyRound } f
 import { FeaturedListingsPreview } from "@/components/home/featured-listings-preview";
 import { HeroSection } from "@/components/home/hero";
 import { ServiceAreasSection } from "@/components/home/service-areas";
+import { SearchWorkflow } from "@/components/home/search-workflow";
 import { getFeaturedListings } from "@/lib/listings/service";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { getAllPropertySearchLandings } from "@/lib/seo/property-search-landings";
@@ -38,7 +39,7 @@ const FEATURED_GUIDES = [
 export const metadata: Metadata = buildPageMetadata({
   title: "HomeScope GTA | Homes for Sale & Rent in the Greater Toronto Area",
   description:
-    "Search homes for sale and rent in Toronto, Vaughan, Richmond Hill, Aurora, Newmarket and King City. Save favourites, compare properties and book showings.",
+    "Search homes for sale and rent in Toronto, Vaughan, Richmond Hill, Aurora, Newmarket and King. Save favourites, compare properties and request showings.",
   path: "/"
 });
 
@@ -49,6 +50,7 @@ export default async function HomePage() {
     <>
       <HeroSection />
       <ServiceAreasSection />
+      <SearchWorkflow />
       <section className="site-container py-8 sm:py-10">
         <div className="border-y border-brand-100 py-8">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-brand-600">Popular Property Searches</p>

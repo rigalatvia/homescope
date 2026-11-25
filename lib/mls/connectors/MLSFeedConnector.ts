@@ -9,5 +9,8 @@ export interface MLSFeedConnector {
   fetchNonActiveListingsPage?(options?: MLSFetchOptions): Promise<MLSFetchedPage<RawMLSFeedListing>>;
   fetchUpdatedListings(since?: Date, options?: MLSFetchOptions): Promise<RawMLSFeedListing[]>;
   fetchUpdatedListingsPage?(since?: Date, options?: MLSFetchOptions): Promise<MLSFetchedPage<RawMLSFeedListing>>;
+  cleanupScope?(): string;
+  fetchVerifiedActivePage?(cursor: string | null): Promise<{ items: RawMLSFeedListing[]; next: string | null; total: number }>;
+  confirmAbsentKeys?(keys: string[], witness: string): Promise<Set<string>>;
   healthCheck(): Promise<MLSConnectorHealth>;
 }

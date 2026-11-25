@@ -1,299 +1,170 @@
 "use client";
 
 import { Timestamp, collection, onSnapshot, query, where } from "firebase/firestore";
-import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { db } from "@/lib/firebase";
-import {
-  buildSavedHomeDocumentId,
-  fetchSavedListings,
-  removeHomeRecord,
-  saveHomeRecord,
-  updateSavedHomeNotes,
-  type SavedHomeDocument,
-  type SavedHomeListing,
-  type SavedHomeRecord
-} from "@/lib/savedHomes";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { auth, db } from "@/lib/firebase";
+import { editGuestHome, guestHomes, importGuestHomes, claimGuestHomes } from "@/lib/guestHomes";
+import { fetchSavedListings, removeHomeRecord, saveHomeRecord, updateSavedHomeNotes, type SavedHomeDocument, type SavedHomeListing, type SavedHomeRecord } from "@/lib/savedHomes";
+import type { Listing } from "@/types/listing";
 import { useAuth } from "@/hooks/useAuth";
 
-interface SavedHomesContextValue {
-  savedHomeIds: string[];
-  savedHomes: SavedHomeRecord[];
-  savedListings: SavedHomeListing[];
-  loading: boolean;
-  error: string | null;
-  saveHome: (listingId: string) => Promise<void>;
-  removeHome: (listingId: string) => Promise<void>;
-  updateNotes: (listingId: string, notes: string) => Promise<void>;
-  toggleSave: (listingId: string) => Promise<void>;
-  isSaved: (listingId: string) => boolean;
-  isPending: (listingId: string) => boolean;
-}
+const EMPTY: SavedHomeRecord[] = [];
+const SavedHomesContext = createContext<ReturnType<typeof useHomesState> | null>(null);
 
-const SavedHomesContext = createContext<SavedHomesContextValue | null>(null);
-const SAVED_HOME_DASHBOARD_LIMIT = 12;
-
-export function SavedHomesProvider({ children }: { children: React.ReactNode }) {
+function useHomesState() {
   const { user, loading: authLoading } = useAuth();
-  const [savedHomes, setSavedHomes] = useState<SavedHomeRecord[]>([]);
-  const [savedListings, setSavedListings] = useState<SavedHomeListing[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [pendingListingIds, setPendingListingIds] = useState<string[]>([]);
+  const uid = user?.uid;
+  const dashboard = usePathname() === "/dashboard";
+  const guest = useSyncExternalStore(guestHomes.subscribe, guestHomes.snapshot, guestHomes.serverSnapshot);
+  const [account, setAccount] = useState<{ uid: string; homes: SavedHomeRecord[]; error?: string }>();
+  const [syncError, setSyncError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const [serverReady, setServerReady] = useState<string>();
+  const known = useRef(new Set<string>());
+  const acknowledged = useRef(new Set<string>());
+  const claim = useRef<Promise<void>>();
+  const [pending, setPending] = useState<string[]>([]);
 
   useEffect(() => {
-    if (authLoading) {
-      setLoading(true);
-      return;
-    }
-
-    if (!user || !db) {
-      setSavedHomes([]);
-      setSavedListings([]);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    setLoading(true);
-    const savedHomesQuery = query(collection(db, "savedHomes"), where("userId", "==", user.uid));
-
-    const unsubscribe = onSnapshot(
-      savedHomesQuery,
-      (snapshot) => {
-        const nextSavedHomes = snapshot.docs
-          .map((savedHome) => {
-            const data = savedHome.data() as SavedHomeDocument;
-            return {
-              id: savedHome.id,
-              userId: data.userId,
-              listingId: data.listingId,
-              notes: typeof data.notes === "string" ? data.notes : "",
-              createdAt: toIsoString(data.createdAt),
-              updatedAt: toIsoString(data.updatedAt)
-            } satisfies SavedHomeRecord;
-          })
-          .sort((left, right) => toMillis(right.createdAt) - toMillis(left.createdAt));
-
-        setSavedHomes(nextSavedHomes);
-        setLoading(false);
-        setError(null);
-      },
-      (snapshotError) => {
-        console.error("[savedHomes] Failed to watch saved homes", snapshotError);
-        setSavedHomes([]);
-        setSavedListings([]);
-        setLoading(false);
-        setError("Something went wrong loading your saved homes.");
-      }
-    );
-
-    return () => unsubscribe();
-  }, [authLoading, user]);
+    setAccount(undefined);
+    setServerReady(undefined);
+    setSyncError(undefined);
+    known.current = new Set();
+    acknowledged.current = new Set();
+    if (!user || !db) return;
+    let live = true;
+    const current = () => live && auth?.currentUser?.uid === user.uid;
+    claim.current = claimGuestHomes(user.uid, current);
+    void claim.current.catch(() => { if (current()) setSyncError(user.uid); });
+    const unsubscribe = onSnapshot(query(collection(db, "savedHomes"), where("userId", "==", user.uid)),
+      { includeMetadataChanges: true }, snapshot => {
+        if (!current()) return;
+        const homes = snapshot.docs.map(doc => {
+          const data = doc.data() as SavedHomeDocument;
+          return {
+            id: doc.id, userId: user.uid, listingId: data.listingId, notes: data.notes || "",
+            createdAt: iso(data.createdAt), updatedAt: iso(data.updatedAt)
+          };
+        }).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+        setAccount({ uid: user.uid, homes });
+        if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+          known.current = new Set(homes.map(home => home.listingId));
+          setServerReady(user.uid);
+        }
+      }, () => {
+        if (current()) setAccount({ uid: user.uid, homes: [], error: "Could not load your saved homes." });
+      });
+    return () => { live = false; unsubscribe(); };
+  }, [user]);
 
   useEffect(() => {
-    if (!user) {
-      setSavedListings([]);
-      return;
+    if (!user || serverReady !== user.uid) return;
+    let live = true;
+    const current = () => live && auth?.currentUser?.uid === user.uid;
+    async function merge() {
+      await claim.current;
+      if (!user || !current()) return;
+      // An import response can arrive before the listener sees its writes.
+      // Remember acknowledgements across manual retries in this auth session.
+      await importGuestHomes(user.uid, current, () => new Set([...known.current, ...acknowledged.current]), async listingIds => {
+        const token = await user.getIdToken();
+        if (!current()) throw new Error("Account changed.");
+        const response = await fetch("/api/saved-homes/import", {
+          method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ listingIds })
+        });
+        const result = await response.json();
+        if (current()) for (const id of result.confirmed || []) acknowledged.current.add(id);
+        if (!response.ok || result.success !== true) throw new Error("Unable to sync saved homes.");
+      });
+      if (current()) {
+        acknowledged.current.clear();
+        setSyncError(undefined);
+      }
     }
+    void merge().catch(() => { if (current()) setSyncError(user.uid); });
+    return () => { live = false; };
+  }, [user, serverReady, attempt]);
 
-    const activeEntries = savedHomes.slice(0, SAVED_HOME_DASHBOARD_LIMIT);
-    if (activeEntries.length === 0) {
-      setSavedListings([]);
-      return;
+  const retrySync = () => {
+    if (!user) return;
+    claim.current = claimGuestHomes(user.uid, () => auth?.currentUser?.uid === user.uid);
+    void claim.current.catch(() => undefined);
+    setAttempt(n => n + 1);
+  };
+  const guestRecords = useMemo(() => guest.ids.map(id => ({
+    id, userId: "", listingId: id, notes: "", createdAt: null, updatedAt: null
+  })), [guest.ids]);
+  const savedHomes = uid ? (account?.uid === uid ? account.homes : EMPTY) : authLoading ? EMPTY : guestRecords;
+  const savedHomeIds = useMemo(() => savedHomes.map(home => home.listingId), [savedHomes]);
+  const [page, setPage] = useState<{ owner?: string; count: number }>();
+  const limit = page && page.owner === uid ? page.count : 12;
+  const visible = useMemo(() => dashboard ? savedHomes.slice(0, limit) : EMPTY, [dashboard, limit, savedHomes]);
+  const idsKey = JSON.stringify(visible.map(home => home.listingId));
+  const cache = useMemo(() => new Map<string, Listing | null>(), [uid, dashboard]);
+  const [details, setDetails] = useState<{ cache: typeof cache; key: string; failed: boolean }>();
+  useEffect(() => {
+    if (!dashboard) return;
+    let live = true;
+    const ids: string[] = JSON.parse(idsKey);
+    async function load() {
+      const missing = ids.filter(id => !cache.has(id));
+      for (let i = 0; i < missing.length; i += 24) {
+        const batch = missing.slice(i, i + 24);
+        const items = await fetchSavedListings(batch);
+        if (!live) return;
+        const byId = new Map(items.map(item => [item.id, item]));
+        batch.forEach(id => cache.set(id, byId.get(id) || null));
+      }
+      if (live) setDetails({ cache, key: idsKey, failed: false });
     }
+    void load().catch(() => { if (live) setDetails({ cache, key: idsKey, failed: true }); });
+    return () => { live = false; };
+  }, [cache, dashboard, idsKey]);
+  const loaded = details?.cache === cache && details.key === idsKey;
+  const savedListings: SavedHomeListing[] = visible.map(home => ({ ...home, listing: cache.get(home.listingId) || null }));
 
-    let isActive = true;
-
-    void (async () => {
-      try {
-        const listings = await fetchSavedListings(activeEntries.map((savedHome) => savedHome.listingId));
-        if (!isActive) return;
-
-        const listingMap = new Map(listings.map((listing) => [listing.id, listing]));
-        setSavedListings(
-          activeEntries.map((savedHome) => ({
-            listingId: savedHome.listingId,
-            createdAt: savedHome.createdAt,
-            notes: savedHome.notes,
-            listing: listingMap.get(savedHome.listingId) ?? null
-          }))
-        );
-        setError(null);
-      } catch (fetchError) {
-        console.error("[savedHomes] Failed to load saved listing details", fetchError);
-        if (!isActive) return;
-        setSavedListings(
-          activeEntries.map((savedHome) => ({
-            listingId: savedHome.listingId,
-            createdAt: savedHome.createdAt,
-            notes: savedHome.notes,
-            listing: null
-          }))
-        );
-        setError("Something went wrong loading your saved homes. Please try again.");
-      }
-    })();
-
-    return () => {
-      isActive = false;
-    };
-  }, [savedHomes, user]);
-
-  const saveHome = useCallback(
-    async (listingId: string) => {
-      if (!user || !db) {
-        throw new Error("Sign in to save this home.");
-      }
-
-      const trimmedListingId = listingId.trim();
-      const docId = buildSavedHomeDocumentId(user.uid, trimmedListingId);
-      const optimisticEntry: SavedHomeRecord = {
-        id: docId,
-        userId: user.uid,
-        listingId: trimmedListingId,
-        notes: "",
-        createdAt: new Date().toISOString(),
-        updatedAt: null
-      };
-
-      setPendingListingIds((current) => addUnique(current, trimmedListingId));
-      setSavedHomes((current) => sortSavedHomes([optimisticEntry, ...current.filter((savedHome) => savedHome.id !== docId)]));
-
-      try {
-        await saveHomeRecord(db, user.uid, trimmedListingId);
-      } catch (saveError) {
-        setSavedHomes((current) => current.filter((savedHome) => savedHome.id !== docId));
-        throw saveError;
-      } finally {
-        setPendingListingIds((current) => current.filter((pendingId) => pendingId !== trimmedListingId));
-      }
-    },
-    [user]
-  );
-
-  const updateNotes = useCallback(
-    async (listingId: string, notes: string) => {
-      if (!user || !db) {
-        throw new Error("Sign in to save notes.");
-      }
-
-      const trimmedListingId = listingId.trim();
-      const trimmedNotes = notes.slice(0, 3000);
-      const previousSavedHomes = savedHomes;
-      const previousSavedListings = savedListings;
-
-      setPendingListingIds((current) => addUnique(current, trimmedListingId));
-      setSavedHomes((current) =>
-        current.map((savedHome) =>
-          savedHome.listingId === trimmedListingId
-            ? { ...savedHome, notes: trimmedNotes, updatedAt: new Date().toISOString() }
-            : savedHome
-        )
-      );
-      setSavedListings((current) =>
-        current.map((savedHome) =>
-          savedHome.listingId === trimmedListingId ? { ...savedHome, notes: trimmedNotes } : savedHome
-        )
-      );
-
-      try {
-        await updateSavedHomeNotes(db, user.uid, trimmedListingId, trimmedNotes);
-      } catch (updateError) {
-        setSavedHomes(previousSavedHomes);
-        setSavedListings(previousSavedListings);
-        throw updateError;
-      } finally {
-        setPendingListingIds((current) => current.filter((pendingId) => pendingId !== trimmedListingId));
-      }
-    },
-    [savedHomes, savedListings, user]
-  );
-
-  const removeHome = useCallback(
-    async (listingId: string) => {
-      if (!user || !db) {
-        throw new Error("Sign in to manage saved homes.");
-      }
-
-      const trimmedListingId = listingId.trim();
-      const docId = buildSavedHomeDocumentId(user.uid, trimmedListingId);
-      const previousSavedHomes = savedHomes;
-
-      setPendingListingIds((current) => addUnique(current, trimmedListingId));
-      setSavedHomes((current) => current.filter((savedHome) => savedHome.id !== docId));
-      setSavedListings((current) => current.filter((savedHome) => savedHome.listingId !== trimmedListingId));
-
-      try {
-        await removeHomeRecord(db, user.uid, trimmedListingId);
-      } catch (removeError) {
-        setSavedHomes(previousSavedHomes);
-        throw removeError;
-      } finally {
-        setPendingListingIds((current) => current.filter((pendingId) => pendingId !== trimmedListingId));
-      }
-    },
-    [savedHomes, user]
-  );
-
-  const toggleSave = useCallback(
-    async (listingId: string) => {
-      if (savedHomes.some((savedHome) => savedHome.listingId === listingId)) {
-        await removeHome(listingId);
-        return;
-      }
-
-      await saveHome(listingId);
-    },
-    [removeHome, saveHome, savedHomes]
-  );
-
-  const savedHomeIds = useMemo(() => savedHomes.map((savedHome) => savedHome.listingId), [savedHomes]);
-
-  const value = useMemo<SavedHomesContextValue>(
-    () => ({
-      savedHomeIds,
-      savedHomes,
-      savedListings,
-      loading,
-      error,
-      saveHome,
-      removeHome,
-      updateNotes,
-      toggleSave,
-      isSaved: (listingId: string) => savedHomeIds.includes(listingId),
-      isPending: (listingId: string) => pendingListingIds.includes(listingId)
-    }),
-    [error, loading, pendingListingIds, removeHome, saveHome, savedHomeIds, savedHomes, savedListings, toggleSave, updateNotes]
-  );
-
-  return createElement(SavedHomesContext.Provider, { value }, children);
-}
-
-export function useSavedHomes(): SavedHomesContextValue {
-  const context = useContext(SavedHomesContext);
-
-  if (!context) {
-    throw new Error("useSavedHomes must be used inside SavedHomesProvider.");
+  async function mutate(id: string, add: boolean) {
+    if (authLoading) return;
+    if (!uid) return editGuestHome(id, add, () => !auth?.currentUser);
+    if (!db || auth?.currentUser?.uid !== uid) throw new Error("Account changed.");
+    const key = uid + "/" + id;
+    setPending(old => [...old, key]);
+    try {
+      if (add) await saveHomeRecord(db, uid, id);
+      else await removeHomeRecord(db, uid, id);
+    } finally { setPending(old => old.filter(item => item !== key)); }
   }
 
+  const updateNotes = useCallback(async (id: string, notes: string) => {
+    if (!db || !uid || auth?.currentUser?.uid !== uid) throw new Error("Sign in to save notes.");
+    await updateSavedHomeNotes(db, uid, id, notes);
+  }, [uid]);
+
+  return {
+    savedHomeIds, savedHomes, savedListings, temporary: guest.temporary,
+    moreHomes: savedHomes.length > limit, loadMore: () => setPage({ owner: uid, count: limit + 12 }),
+    loading: authLoading || (uid ? account?.uid !== uid : !guest.ready) || (dashboard && visible.length > 0 && !loaded),
+    error: (uid && account?.uid === uid && account.error) || (loaded && details.failed ? "Could not load listing details. Please reload to try again." : null),
+    syncFailed: !!uid && syncError === uid, retrySync,
+    saveHome: (id: string) => mutate(id, true), removeHome: (id: string) => mutate(id, false), updateNotes,
+    toggleSave: (id: string) => mutate(id, !savedHomeIds.includes(id)),
+    isSaved: (id: string) => savedHomeIds.includes(id),
+    isPending: (id: string) => uid ? account?.uid !== uid || pending.includes(uid + "/" + id) : !guest.ready
+  };
+}
+
+export function SavedHomesProvider({ children }: { children: React.ReactNode }) {
+  return createElement(SavedHomesContext.Provider, { value: useHomesState() }, children);
+}
+
+export function useSavedHomes() {
+  const context = useContext(SavedHomesContext);
+  if (!context) throw new Error("useSavedHomes must be used inside SavedHomesProvider.");
   return context;
 }
 
-function addUnique(items: string[], value: string): string[] {
-  return items.includes(value) ? items : [...items, value];
-}
-
-function sortSavedHomes(savedHomes: SavedHomeRecord[]): SavedHomeRecord[] {
-  return [...savedHomes].sort((left, right) => toMillis(right.createdAt) - toMillis(left.createdAt));
-}
-
-function toIsoString(value?: Timestamp | null): string | null {
-  if (!value) return null;
-  return value.toDate().toISOString();
-}
-
-function toMillis(value: string | null): number {
-  if (!value) return 0;
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp) ? timestamp : 0;
+function iso(value?: Timestamp | null) {
+  return value instanceof Timestamp ? value.toDate().toISOString() : null;
 }

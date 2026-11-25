@@ -19,7 +19,7 @@ export const PRIMARY_MARKET_PAGES: PrimaryMarketPage[] = [
     metaDescription:
       "Browse Vaughan real estate listings, homes for sale, rentals, townhomes, condos, and school-focused search tools on HomeScope GTA.",
     intro:
-      "Search homes across Vaughan with listing photos, prices, school search tools, and buyer resources for communities such as Maple, Patterson, Thornhill, Kleinburg, and Woodbridge.",
+      "Compare Maple and Woodbridge using the same price and bedroom filters. For each shortlisted address, trace the trip to work and the trip home at your usual hours.",
     highlights: ["Detached homes, townhomes, condos, and rentals", "School search for Vaughan families", "Buyer and leasing guides for Ontario"]
   },
   {
@@ -30,7 +30,7 @@ export const PRIMARY_MARKET_PAGES: PrimaryMarketPage[] = [
     metaDescription:
       "Explore Richmond Hill homes for sale and rent. Browse current property listings, compare neighbourhoods, research nearby schools and save your favourites.",
     intro:
-      "Explore Richmond Hill listings and compare nearby homes around schools, parks, transit, and established neighbourhoods from Oak Ridges to Bayview and Jefferson.",
+      "If a school guides your Richmond Hill search, open its profile before comparing homes in Jefferson or Oak Ridges. Confirm the exact address and grade with the board before booking a visit.",
     highlights: ["Homes near Richmond Hill schools", "For sale and lease listings", "Local school rankings and nearby-home search"]
   },
   {
@@ -41,7 +41,7 @@ export const PRIMARY_MARKET_PAGES: PrimaryMarketPage[] = [
     metaDescription:
       "Browse Aurora real estate listings, homes for sale, rentals, and school search tools for buyers and renters in York Region.",
     intro:
-      "Search Aurora homes with a practical view of current listings, local schools, buyer documents, and neighbourhood options across the community.",
+      "Use the Aurora Village and Aurora Highlands pages to plan a showing itinerary. At each address, check the route from the parking space to the entrance and where you could store a bike or stroller.",
     highlights: ["Aurora homes for sale and lease", "School-aware home browsing", "Simple showing request flow"]
   },
   {
@@ -52,18 +52,18 @@ export const PRIMARY_MARKET_PAGES: PrimaryMarketPage[] = [
     metaDescription:
       "Browse homes for sale and rent in Newmarket, Ontario. Compare current listings, neighbourhoods, prices and nearby schools with HomeScope GTA.",
     intro:
-      "Browse Newmarket homes and compare listings by price, property type, schools, and location using a focused Greater Toronto Area search experience.",
+      "For rentals in Central Newmarket and Summerhill Estates, record asking rent, parking and utilities separately. Leave unknown amounts blank and ask about them before comparing monthly totals.",
     highlights: ["Newmarket houses, townhomes, condos, and rentals", "Nearby school matching", "Ontario buyer and renter resources"]
   },
   {
     city: "King",
     slug: "king",
     title: "King Real Estate Listings",
-    metaTitle: "King City Real Estate | Homes for Sale & Rent",
+    metaTitle: "King Township Real Estate | Homes for Sale & Rent",
     metaDescription:
       "View King real estate listings, homes for sale, rural properties, rentals, and school-focused search tools on HomeScope GTA.",
     intro:
-      "Explore King listings with a clean view of available homes, larger properties, nearby communities, and practical buyer resources.",
+      "King City, Nobleton and Schomberg have separate searches below. For a larger lot, ask which outdoor areas are included, who maintains the driveway and what water and wastewater services the home uses.",
     highlights: ["King homes and estate properties", "Listings for sale and lease", "Local school and showing tools"]
   },
   {
@@ -74,7 +74,7 @@ export const PRIMARY_MARKET_PAGES: PrimaryMarketPage[] = [
     metaDescription:
       "Search Toronto homes for sale and lease, including condos, freeholds, rentals, school search, and buyer resources on HomeScope GTA.",
     intro:
-      "Browse Toronto listings with photos, prices, property details, school search, and buyer or renter resources for a faster home search.",
+      "Compare an address in North York with one downtown using the same destination and departure time. For a condo, check whether parking, a locker and utilities are included before comparing prices.",
     highlights: ["Toronto condos, houses, and rentals", "School-focused home search", "Buyer and lease document guides"]
   }
 ];

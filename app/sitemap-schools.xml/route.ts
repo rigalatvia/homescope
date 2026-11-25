@@ -6,18 +6,16 @@ export const revalidate = 3600;
 
 export async function GET() {
   const schools = await getSchools();
-  const lastModified = new Date();
   const uniqueSchools = Array.from(new Map(schools.map((school) => [school.slug, school])).values());
   const entries: XmlSitemapEntry[] = [
     {
       url: `${SITE_CONFIG.baseUrl}/schools`,
-      lastModified,
       changeFrequency: "weekly",
       priority: 0.9
     },
     ...uniqueSchools.map((school) => ({
       url: `${SITE_CONFIG.baseUrl}/schools/${school.slug}`,
-      lastModified: school.updatedAt || school.rankingUpdatedAt || school.geocodedAt || lastModified,
+      lastModified: school.updatedAt || school.rankingUpdatedAt || school.geocodedAt,
       changeFrequency: "weekly" as const,
       priority: 0.82
     }))

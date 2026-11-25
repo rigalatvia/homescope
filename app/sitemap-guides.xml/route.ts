@@ -4,6 +4,10 @@ import { buildUrlSet, xmlResponse, type XmlSitemapEntry } from "@/lib/seo/xml-si
 export const revalidate = 3600;
 
 const GUIDE_PATHS = [
+  "/",
+  "/about",
+  "/contact",
+  "/listings",
   "/guides",
   "/guides/first-time-home-buyer-ontario",
   "/guides/documents-needed-buy-house-toronto",
@@ -22,10 +26,8 @@ const GUIDE_PATHS = [
 ] as const;
 
 export async function GET() {
-  const lastModified = new Date();
   const entries: XmlSitemapEntry[] = GUIDE_PATHS.map((path) => ({
     url: `${SITE_CONFIG.baseUrl}${path}`,
-    lastModified,
     changeFrequency: "weekly",
     priority: path === "/guides" ? 0.8 : 0.7
   }));

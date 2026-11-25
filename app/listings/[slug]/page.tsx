@@ -168,6 +168,7 @@ export default async function ListingDetailPage({
           </div>
 
           <p className="leading-relaxed text-brand-800">{listing.description}</p>
+          <p className="text-sm text-brand-700">When requesting a showing, mention any details you still need to confirm, such as parking, storage or move-in timing.</p>
 
           <div className="flex flex-wrap gap-3">
             <LeadCaptureModal

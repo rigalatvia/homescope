@@ -90,7 +90,7 @@ const GUIDE_PATHS = [
     icon: KeyRound
   },
   {
-    title: "Document Hub",
+    title: "Organize your paperwork",
     description: "For anyone who wants one system for approvals, signed files, and long-term real estate records.",
     href: "/guides/organize-real-estate-documents-canada",
     icon: FolderKanban
@@ -105,7 +105,7 @@ const PRIORITY_GUIDE_HREFS = new Set([
 ]);
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Ontario Real Estate Guides | HomeScope GTA - Real Estate Listings & Document Hub Ontario",
+  title: "Ontario Real Estate Guides | HomeScope GTA",
   description:
     "Explore Ontario real estate guides for first-time buyers, Toronto purchase documents, rental applications, and organizing property paperwork.",
   path: "/guides"

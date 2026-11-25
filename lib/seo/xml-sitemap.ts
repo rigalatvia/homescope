@@ -2,16 +2,15 @@ import { SITE_CONFIG } from "@/config/site";
 
 export interface XmlSitemapEntry {
   url: string;
-  lastModified: Date | string;
+  lastModified?: Date | string;
   changeFrequency?: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
   priority?: number;
 }
 
 export function buildSitemapIndex(paths: string[]): string {
-  const now = new Date().toISOString();
   const entries = paths
     .map(
-      (path) => `<sitemap><loc>${escapeXml(`${SITE_CONFIG.baseUrl}${path}`)}</loc><lastmod>${now}</lastmod></sitemap>`
+      (path) => `<sitemap><loc>${escapeXml(`${SITE_CONFIG.baseUrl}${path}`)}</loc></sitemap>`
     )
     .join("");
 
@@ -25,7 +24,7 @@ export function buildUrlSet(entries: XmlSitemapEntry[]): string {
       const changefreq = entry.changeFrequency ? `<changefreq>${entry.changeFrequency}</changefreq>` : "";
       const priority = typeof entry.priority === "number" ? `<priority>${entry.priority.toFixed(2)}</priority>` : "";
 
-      return `<url><loc>${escapeXml(entry.url)}</loc><lastmod>${lastmod}</lastmod>${changefreq}${priority}</url>`;
+      return `<url><loc>${escapeXml(entry.url)}</loc>${lastmod}${changefreq}${priority}</url>`;
     })
     .join("");
 
@@ -45,9 +44,10 @@ function xmlResponseBody(body: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>${body}`;
 }
 
-function toIsoDate(value: Date | string): string {
+function toIsoDate(value?: Date | string): string {
+  if (!value) return "";
   const date = value instanceof Date ? value : new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toISOString() : new Date().toISOString();
+  return Number.isFinite(date.getTime()) ? `<lastmod>${date.toISOString()}</lastmod>` : "";
 }
 
 function escapeXml(value: string): string {

@@ -8,23 +8,19 @@ import { buildUrlSet, xmlResponse, type XmlSitemapEntry } from "@/lib/seo/xml-si
 export const revalidate = 3600;
 
 export async function GET() {
-  const lastModified = new Date();
   const cityEntries: XmlSitemapEntry[] = PRIMARY_MARKET_PAGES.flatMap((market) => [
     {
       url: `${SITE_CONFIG.baseUrl}/locations/${market.slug}`,
-      lastModified,
       changeFrequency: "daily",
       priority: 0.85
     },
     {
       url: `${SITE_CONFIG.baseUrl}/locations/${market.slug}/market`,
-      lastModified,
       changeFrequency: "weekly",
       priority: 0.78
     },
     {
       url: `${SITE_CONFIG.baseUrl}/market-reports/${market.slug}/${CURRENT_MARKET_REPORT.slug}`,
-      lastModified,
       changeFrequency: "weekly",
       priority: 0.72
     }
@@ -32,14 +28,12 @@ export async function GET() {
 
   const neighborhoodEntries: XmlSitemapEntry[] = NEIGHBORHOOD_PAGES.map((neighborhood) => ({
     url: `${SITE_CONFIG.baseUrl}/locations/${slugify(neighborhood.city)}/${neighborhood.slug}`,
-    lastModified,
     changeFrequency: "daily",
     priority: 0.75
   }));
 
   const searchLandingEntries: XmlSitemapEntry[] = getAllPropertySearchLandings().map((landing) => ({
     url: `${SITE_CONFIG.baseUrl}/${landing.intentSlug}/${landing.citySlug}`,
-    lastModified,
     changeFrequency: "daily",
     priority: 0.9
   }));

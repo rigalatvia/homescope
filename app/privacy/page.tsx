@@ -68,6 +68,12 @@ export default function PrivacyPage() {
 
           <PolicySection title="Google Sign-In">
             <p>
+              When you save a home as a guest, this browser stores its listing ID. Anyone using the same browser
+              profile can see the guest shortlist. You can open Saved Homes to remove an entry before signing in.
+              Signing in adds the remaining guest homes to your account. If the transfer is interrupted, the browser
+              keeps those IDs for that account to finish syncing.
+            </p>
+            <p>
               Google sign-in is used to let you access account-based features such as saved homes, saved searches,
               alerts, and dashboard tools. Google may show you a consent screen before you sign in. HomeScope GTA only
               requests the basic account information needed for sign-in unless the consent screen clearly states

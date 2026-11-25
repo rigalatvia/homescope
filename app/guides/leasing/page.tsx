@@ -88,7 +88,7 @@ export default function LeasingGuidePage() {
       relatedLinks={[
         { href: "/", label: "Home", description: "Return to the main HomeScope GTA experience." },
         { href: "/guides", label: "All Guides", description: "Browse more buyer and renter resources." },
-        { href: "/listings", label: "Listings", description: "Search homes and condos for lease across the GTA." },
+        { href: "/listings?transactionType=lease", label: "Listings", description: "Search homes and condos for lease across the GTA." },
         {
           href: "/guides/lease-documents",
           label: "Documents Needed to Rent in Canada",
@@ -158,7 +158,7 @@ export default function LeasingGuidePage() {
               "How the application fits into the leasing process",
               "When to prepare your rental package",
               "What landlords may review before approval",
-              "How HomeScope GTA can help you keep leasing files in one place"
+              "Which leasing files to keep in your own private folder"
             ]}
           />
         </div>
@@ -285,7 +285,7 @@ export default function LeasingGuidePage() {
               Rental Application Form 410
             </Link>
             <Link
-              href="/listings"
+              href="/listings?transactionType=lease"
               className="inline-flex rounded-full border border-brand-200 px-4 py-2 text-sm font-semibold text-brand-900 transition hover:border-brand-300 hover:bg-white"
             >
               Browse Lease Listings
@@ -300,7 +300,7 @@ export default function LeasingGuidePage() {
         title="Get your rental package ready before the right place appears"
         description="Download the application, organize your supporting files, and browse GTA lease listings with a process that feels much more under control."
         links={[
-          { href: "/listings", label: "Browse Lease Listings" },
+          { href: "/listings?transactionType=lease", label: "Browse Lease Listings" },
           { href: "/guides/lease-documents", label: "Documents Needed to Rent in Canada", variant: "secondary" }
         ]}
       />

@@ -109,9 +109,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <Suspense fallback={null}>
             <PageViewTracker />
           </Suspense>
+          <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[2000] focus:bg-white focus:p-3">Skip to content</a>
           <SiteHeader />
           <SiteStructuredData />
-          <main>{children}</main>
+          <main id="main-content" tabIndex={-1}>{children}</main>
           <SiteFooter />
           <ConsentBanner />
           <SiteChatbot />

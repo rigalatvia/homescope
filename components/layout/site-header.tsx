@@ -124,14 +124,17 @@ export function SiteHeader() {
                 <UserMenu user={user} />
               </>
             ) : (
-              <SignInButton />
+              <>
+                <Link href="/dashboard#saved-homes" className="inline-flex items-center gap-2 text-sm font-semibold"><Heart className="h-4 w-4" />Saved</Link>
+                <SignInButton />
+              </>
             )}
           </div>
         </div>
       </div>
 
       <div className="site-container pb-3 md:hidden">
-        <nav aria-label="Mobile navigation" className="flex flex-wrap items-center gap-4 text-sm font-semibold text-brand-700">
+        <nav aria-label="Mobile navigation" className="relative flex flex-wrap items-center gap-4 text-sm font-semibold text-brand-700">
           <Link href="/listings" className="transition hover:text-brand-900">
             Listings
           </Link>
@@ -149,9 +152,9 @@ export function SiteHeader() {
           <Link href="/about" className="transition hover:text-brand-900">
             About
           </Link>
-          <details ref={mobileGuidesRef} className="group relative">
+          <details ref={mobileGuidesRef} className="group">
             <summary className="cursor-pointer list-none transition hover:text-brand-900">Guides</summary>
-            <div className="absolute left-0 top-full z-[1001] mt-2 w-72 rounded-xl border border-brand-100 bg-white p-2 shadow-2xl ring-1 ring-brand-100/70">
+            <div className="absolute inset-x-0 top-full z-[1001] mt-2 rounded-xl border border-brand-100 bg-white p-2 shadow-2xl ring-1 ring-brand-100/70">
               {guideItems.map((item) => (
                 <Link
                   key={item.href}
@@ -182,7 +185,10 @@ export function SiteHeader() {
               <UserMenu user={user} />
             </>
           ) : (
-            <SignInButton className="inline-flex items-center gap-2 rounded-full border border-brand-200 px-4 py-2 text-sm font-semibold text-brand-900 transition hover:bg-brand-50" />
+            <>
+              <Link href="/dashboard#saved-homes" className="inline-flex items-center gap-2"><Heart className="h-4 w-4" />Saved</Link>
+              <SignInButton className="inline-flex items-center gap-2 rounded-full border border-brand-200 px-4 py-2 text-sm font-semibold text-brand-900 transition hover:bg-brand-50" />
+            </>
           )}
         </nav>
       </div>

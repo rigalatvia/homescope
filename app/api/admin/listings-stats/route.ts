@@ -1,4 +1,5 @@
-﻿import { NextResponse } from "next/server";
+import { publicProgress } from "@/lib/mls/sync/manualCleanup";
+import { NextResponse } from "next/server";
 import { getFirebaseAdminFirestore } from "@/lib/firebase/admin";
 import { getServerConfigValue } from "@/lib/server/secret-manager";
 
@@ -71,6 +72,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       stats: {
+        manualCleanup: publicProgress(manualSyncSnap.get("cleanupSweep") as Parameters<typeof publicProgress>[0]) ?? null,
         totalRows: totalAgg.data().count,
         visibleRows: visibleAgg.data().count,
         checkedAt: new Date().toISOString(),
@@ -81,13 +83,14 @@ export async function GET(request: Request) {
         incrementalCursorUpdatedAt: incrementalCursor.updatedAt ?? null,
         incrementalSweepStartedAt: incrementalCursor.sweepStartedAt ?? null,
         cleanupNextPage: Number(cleanupCursor.nextPage ?? 1),
-        cleanupCursorUpdatedAt: cleanupCursor.updatedAt ?? null,
+        cleanupCursorUpdatedAt: cleanupCursorSnap.updateTime?.toDate().toISOString() ?? null,
         schedulerLastRunAt: scheduler.lastRunAt ?? null,
         schedulerLastRunMode: scheduler.lastRunMode ?? null,
         schedulerLastRunStatus: scheduler.lastRunStatus ?? null,
         schedulerLastRunUpdated: Number(scheduler.lastRunCounts?.updated ?? 0),
         schedulerLastRunCreated: Number(scheduler.lastRunCounts?.created ?? 0),
-        schedulerLastRunDeleted: Number(scheduler.lastRunCounts?.deleted ?? scheduler.lastRunCounts?.archived ?? 0),
+        schedulerLastRunHidden: Number(scheduler.lastRunCounts?.archived ?? 0),
+        schedulerLastRunDeleted: scheduler.lastRunCounts?.deleted ?? null,
         schedulerLastRunFetched: Number(scheduler.lastRunCounts?.fetched ?? 0),
         schedulerLastRunFiltered: Number(scheduler.lastRunCounts?.filtered ?? 0),
         schedulerLastError: scheduler.lastError ?? null,
@@ -97,7 +100,8 @@ export async function GET(request: Request) {
         manualLastRunStatus: manualSync.lastRunStatus ?? null,
         manualLastRunUpdated: Number(manualSync.lastRunCounts?.updated ?? 0),
         manualLastRunCreated: Number(manualSync.lastRunCounts?.created ?? 0),
-        manualLastRunDeleted: Number(manualSync.lastRunCounts?.deleted ?? manualSync.lastRunCounts?.archived ?? 0),
+        manualLastRunHidden: Number(manualSync.lastRunCounts?.archived ?? 0),
+        manualLastRunDeleted: manualSync.lastRunCounts?.deleted ?? null,
         manualLastRunFetched: Number(manualSync.lastRunCounts?.fetched ?? 0),
         manualLastRunFiltered: Number(manualSync.lastRunCounts?.filtered ?? 0),
         manualLastError: manualSync.lastError ?? null

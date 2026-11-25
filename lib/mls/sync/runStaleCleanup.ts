@@ -1,3 +1,4 @@
+import { advanceManualCleanup } from "./manualCleanup";
 import { saveCleanupCursor } from "@/lib/mls/sync/cleanupCursor";
 import { recordReconciliationPage, reconcileMissing, hasReconciliationManifest, IncompleteReconciliationError } from "@/lib/mls/sync/reconciliation";
 import { withSyncLease, recordRetrieved, recordFiltered, remainingSyncTime, syncMemoryPressure, releaseSyncPage } from "@/lib/mls/sync/execution";
@@ -19,7 +20,7 @@ import type { MLSConnectorKind, MLSHiddenReason, MLSSyncResult, MLSSyncStats, No
 
 async function runStaleCleanupInternal(
   connectorKind?: MLSConnectorKind,
-  options?: { maxPagesPerRun?: number; reconciliationOnly?: boolean }
+  options?: { maxPagesPerRun?: number; reconciliationOnly?: boolean; permanent?: boolean; cleanupRun?: string }
 ): Promise<MLSSyncResult> {
   await ensureServerSecretsLoaded();
 
@@ -50,6 +51,11 @@ async function runStaleCleanupInternal(
   try {
     const connector = createMLSConnector(connectorKind);
 
+    if (options?.permanent) {
+      const progress = await advanceManualCleanup(connector, stats, options.cleanupRun);
+      return { ...buildCleanupResult(startedAt, stats, notes, connector.connectorName as MLSConnectorKind,
+        connector.sourceSystem, progress.phase === "complete"), cleanupProgress: progress };
+    }
     if (!connector.fetchActiveListingsPage) {
       notes.push("cleanup connector does not support active-feed reconciliation.");
       return buildCleanupResult(startedAt, stats, notes, connector.connectorName as MLSConnectorKind, connector.sourceSystem);
@@ -139,7 +145,7 @@ async function runStaleCleanupInternal(
       // the manifest, avoiding a second full-document read of every active record.
       const upsert = options?.reconciliationOnly
         ? { created: 0, updated: 0, upserted: 0, unchanged: 0, snapshotsWritten: 0, hidden: 0 }
-        : await upsertNormalizedListings(normalized, nowIso);
+        : await upsertNormalizedListings(normalized, nowIso, { existingOnly: true });
       stats.created += upsert.created;
       stats.updated += upsert.updated;
       stats.upserted += upsert.upserted;
@@ -250,7 +256,7 @@ function buildHiddenReasonCounts(listings: NormalizedMLSListing[]): MLSSyncStats
   return counts;
 }
 
-export async function runStaleCleanup(connectorKind?: MLSConnectorKind, options?: { maxPagesPerRun?: number; reconciliationOnly?: boolean }): Promise<MLSSyncResult> {
+export async function runStaleCleanup(connectorKind?: MLSConnectorKind, options?: { maxPagesPerRun?: number; reconciliationOnly?: boolean; permanent?: boolean; cleanupRun?: string }): Promise<MLSSyncResult> {
   await ensureServerSecretsLoaded();
   return withSyncLease(() => runStaleCleanupInternal(connectorKind, options));
 }

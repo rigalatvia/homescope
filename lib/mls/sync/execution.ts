@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import type { DocumentReference, DocumentData } from "firebase-admin/firestore";
+import type { DocumentReference, DocumentData, DocumentSnapshot } from "firebase-admin/firestore";
 import { getFirebaseAdminFirestore } from "@/lib/firebase/admin";
 import type { MLSListingFirestoreDocument } from "@/lib/mls/types";
 import type { MLSFeedConnector } from "@/lib/mls/connectors/MLSFeedConnector";
@@ -124,6 +124,27 @@ export async function writeSyncDocuments(writes: SyncWrite[], onCommitted?: (wri
     state.writes += chunk.length + 1;
     onCommitted?.(chunk);
   }
+}
+
+// Candidate metadata was read immediately before the live DDF recheck. The
+// version precondition rechecks the entire document atomically with the cursor.
+export async function commitCleanupBatch(progress: DocumentReference, next: DocumentData, obsolete: DocumentSnapshot[]) {
+  const db = getFirebaseAdminFirestore();
+  const state = context.getStore();
+  if (!state || obsolete.length > 200 || obsolete.some(doc => doc.ref.parent.path !== "listings" || !doc.updateTime)) {
+    throw new Error("Invalid cleanup transaction.");
+  }
+  const lease = db.collection("settings").doc("mlsSyncLease");
+  await db.runTransaction(async tx => {
+    const lock = await tx.get(lease);
+    recordReads(1);
+    if (lock.data()?.owner !== state.owner || lock.data()?.expiresAt <= Date.now()) throw new Error("Cleanup lease expired.");
+    for (const doc of obsolete) tx.delete(doc.ref, { lastUpdateTime: doc.updateTime! });
+    tx.set(progress, { cleanupSweep: next }, { merge: true });
+    tx.set(lease, { owner: state.owner, expiresAt: Date.now() + LEASE_MS });
+  });
+  recordWrites(obsolete.length + 2);
+  for (const doc of obsolete) state.listingCache.delete(doc.id);
 }
 
 export async function readCursor(id: string): Promise<DocumentData> {

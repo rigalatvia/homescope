@@ -14,13 +14,13 @@ after(() => { console.info = originalInfo; Module._load = originalLoad; process.
 let writes = [], reads = [], failCommit = null, feed, calls = [];
 const clone = value => value === undefined ? undefined : structuredClone(value);
 function ref(path) {
-  return { path, id: path.split('/').at(-1), parent: { id: path.split('/').at(-2) }, collection: name => collection(`${path}/${name}`),
+  return { path, id: path.split('/').at(-1), parent: { id: path.split('/').at(-2), path: path.split('/').slice(0,-1).join('/') }, collection: name => collection(`${path}/${name}`),
     get: async () => snap(path), set: async (data, opts) => apply(path, data, opts?.merge) };
 }
 function snap(path) {
   reads.push(path);
   const data = clone(records.get(path));
-  return { ref: ref(path), id: path.split('/').at(-1), exists: data !== undefined, data: () => data };
+  return { ref: ref(path), id: path.split('/').at(-1), exists: data !== undefined, data: () => data, get: key => data?.[key], readTime: { toMillis: () => Date.now() }, updateTime: { toMillis: () => Date.parse(data?.updatedAt || old) } };
 }
 function apply(path, data, merge) {
   writes.push({ path, data: clone(data) });
@@ -29,10 +29,11 @@ function apply(path, data, merge) {
 function collection(path, predicates = [], cap = Infinity, afterId = null) {
   return { doc: id => ref(`${path}/${id}`),
     where: (field, op, value) => collection(path, [...predicates, d => op === '==' && d[field] === value], cap, afterId),
+    count() { return { get: async () => ({data: () => ({count:[...records.keys()].filter(k=>k.startsWith(path+"/") && predicates.every(p=>p(records.get(k)))).length})}) }; },
     select() { return this; },
     orderBy() { return this; },
     limit(n) { return collection(path, predicates, n, afterId); },
-    startAfter(doc) { return collection(path, predicates, cap, doc.id); },
+    startAfter(doc) { return collection(path, predicates, cap, typeof doc === "string" ? doc : doc.id); },
     get: async () => {
       const docs = [...records.keys()].filter(key => key.startsWith(path + '/') && key.split('/').length === path.split('/').length + 1)
         .filter(key => predicates.every(predicate => predicate(records.get(key))))
@@ -45,9 +46,12 @@ const db = {
   collection, getAll: async (...refs) => refs.map(r => snap(r.path)),
   runTransaction: async callback => {
     const pending = [];
-    const result = await callback({ get: async r => snap(r.path), set: (r, data, opts) => pending.push([r.path, data, opts?.merge]) });
+    const result = await callback({ get: async r => snap(r.path), delete: (r, condition) => { pending.push([r.path, null, condition.lastUpdateTime.toMillis()]); }, set: (r, data, opts) => pending.push([r.path, data, opts?.merge]) });
     if (failCommit?.(pending)) { failCommit = null; throw new Error('injected interrupted commit'); }
-    for (const args of pending) apply(...args);
+    for (const [key, data, version] of pending) {
+      if (data === null && Date.parse(records.get(key)?.updatedAt || old) !== version) throw Error("version changed");
+    }
+    for (const args of pending) { if (args[1] === null) records.delete(args[0]); else apply(...args); }
     return result;
   }
 };
@@ -58,6 +62,9 @@ Module._load = function(request, parent, isMain) {
   if (request === '@/lib/mls/utils/logger') return { logSyncInfo() {}, logSyncError() {}, logSyncWarn() {} };
   if (request === '@/lib/mls/sync/createConnector') return { createMLSConnector: () => ({
     connectorName: 'mock', sourceSystem: 'approved-mls-ddf',
+    cleanupScope: () => "fixture-coverage",
+    fetchVerifiedActivePage: async cursor => feed("verified", {cursor}),
+    confirmAbsentKeys: async (keys, witness) => feed("recheck", {keys,witness}),
     fetchUpdatedListingsPage: async (since, options) => { calls.push({ mode: 'incremental', since: since.toISOString(), ...options }); return feed('incremental', options); },
     fetchAllListingsPage: async options => { calls.push({ mode: 'full', ...options }); return feed('full', options); },
     fetchActiveListingsPage: async options => { calls.push({ mode: 'cleanup', ...options }); return feed('cleanup', options); }
@@ -343,6 +350,15 @@ test('DDF emits a modified-since query, reuses OAuth and rejects malformed or un
     assert.match(urls[1].searchParams.get('$filter'), /ModificationTimestamp gt 2026-01-01T00:00:00.000Z/);
     await connector.fetchUpdatedListingsPage(new Date(old));
     assert.equal(urls.filter(url => url.pathname === '/token').length, 1);
+    payload = {value:[{ListingKey:'control', StandardStatus:'Active'}], '@odata.count':1};
+    assert.equal((await connector.fetchVerifiedActivePage(null)).items[0].sourceListingKey,'control');
+    await assert.rejects(connector.fetchVerifiedActivePage('https://other.test/Property'), /coverage/);
+    assert.deepEqual([...await connector.confirmAbsentKeys(["gone's"],'control')], ["gone's"]);
+    assert.ok(urls.at(-1).searchParams.get('$filter').includes("gone''s"));
+    payload = {value:[], '@odata.count':0};
+    await assert.rejects(connector.confirmAbsentKeys(['gone'],'control'), /control/);
+    payload = {value:[], '@odata.count':1};
+    await assert.rejects(connector.confirmAbsentKeys(['gone'],'control'), /Incomplete/);
     for (const malformed of [{ unexpected: [] }, { value: [null] }, { value: [{}] }]) {
       payload = malformed;
       await assert.rejects(connector.fetchUpdatedListingsPage(new Date(old)), /checkpoint retained/);
@@ -369,6 +385,16 @@ test('partial reconciliation batch failure reports committed hides and retries o
   assert.equal(listingWrites().length, 401);
 });
 
+
+test('manual cleanup refreshes existing listings without importing unseen IDs', async () => {
+  seed('one');
+  feed = () => ({ items: [raw('one', { listPrice: 999999 }), raw('new')], nextCursor: null });
+  const result = await runStaleCleanup();
+  assert.equal(result.complete, true);
+  assert.equal(result.stats.created, 0);
+  assert.equal(records.has(path('new')), false);
+  assert.equal(records.get(path('one')).price, 999999);
+});
 
 test('daily cleanup builds manifest without rereading or updating each feed listing', async () => {
   seed('one'); seed('removed');
@@ -440,4 +466,96 @@ test('cleanup memory yield retains manifest and resumes without rerunning increm
   assert.equal((await runDailyMLSSync()).success, true);
   assert.equal(calls.filter(c => c.mode === 'incremental').length, incrementalCalls);
   assert.deepEqual(calls.filter(c => c.mode === 'cleanup').map(c => c.page), Array.from({length:12}, (_, i) => i + 1));
+});
+
+const manual = () => runStaleCleanup(undefined, { permanent: true });
+test('a concurrent listing update prevents deletion and survives retry', async () => {
+  seed('racing');
+  setupVerified();
+  await manual();
+  await manual();
+  await manual();
+  feed = (_, args) => {
+    records.get(path('racing')).updatedAt = '2099-01-01T00:00:00Z';
+    return new Set(args.keys);
+  };
+  await assert.rejects(manual(), /version changed/);
+  assert.equal((await manual()).cleanupProgress.deleted, 0);
+  assert.ok(records.has(path('racing')));
+});
+const sixCities = ['Toronto','Vaughan','Richmond Hill','Aurora','Newmarket','King'];
+const activeRows = () => sixCities.map((municipality, i) => raw('active'+i, {municipality}));
+function setupVerified() {
+  const rows = activeRows();
+  feed = (mode, args) => {
+    if (mode === 'recheck') return new Set(args.keys.filter(k => k !== 'returned'));
+    return args.cursor ? { items: rows.slice(3), next:null, total:6 } : { items:rows.slice(0,3), next:'cursor2', total:6 };
+  };
+}
+test('manual verified deletion protects newer, present, rechecked and out-of-area records; preserves references and resumes', async () => {
+  setupVerified();
+  for (const key of ['active0','removed','updated','returned','outside']) seed(key);
+  records.get(path('updated')).updatedAt = '2099-01-01T00:00:00Z';
+  records.get(path('outside')).municipality = 'Kingston';
+  records.set('savedHomes/example', {listingId:'approved-mls-ddf:removed',notes:'private'});
+  records.set('leads/example', {listingId:'approved-mls-ddf:removed'});
+  assert.equal((await manual()).cleanupProgress.phase, 'feed');
+  assert.equal((await manual()).cleanupProgress.phase, 'verify');
+  assert.ok(records.has(path('removed')));
+  assert.equal((await manual()).cleanupProgress.phase, 'delete');
+  failCommit = pending => pending.some(([key,d])=>key===path('removed') && d===null);
+  await assert.rejects(manual(), /interrupted/);
+  assert.ok(records.has(path('removed')));
+  const result=await manual();
+  assert.equal(result.complete,true);
+  assert.equal(result.cleanupProgress.deleted,1);
+  assert.equal(result.cleanupProgress.failures,1);
+  assert.equal(result.cleanupProgress.checked,5);
+  for(const key of ['active0','updated','returned','outside']) assert.ok(records.has(path(key)));
+  assert.equal(records.has(path('removed')),false);
+  assert.equal(records.get('savedHomes/example').notes,'private');
+  assert.ok(records.has('leads/example'));
+  assert.equal(records.has(path('active1')),false);
+  // Later authoritative ingestion retains the canonical ID.
+  feed=()=>({items:[raw('removed')],nextCursor:null});
+  await runIncrementalSync();
+  assert.ok(records.has(path('removed')));
+});
+test('failed page retries its continuation and a missing persisted page blocks deletion', async () => {
+  seed('old'); setupVerified(); await manual();
+  feed=()=>{throw Error('fixture page failed')};
+  await assert.rejects(manual(), /fixture page failed/);
+  assert.equal(records.get('settings/mlsManualSyncStatus').cleanupSweep.cursor,'cursor2');
+  setupVerified(); await manual();
+  records.delete('settings/mlsManualSyncStatus/pages/1');
+  await assert.rejects(manual(), /manifest/);
+  assert.equal(records.get('settings/mlsManualSyncStatus').cleanupSweep.phase,'invalid');
+  assert.ok(records.has(path('old')));
+});
+test('duplicate keys, unexplained short feed and missing municipality coverage fail closed', async () => {
+  seed('old');
+  feed=()=>({items:[raw('one'),raw('one')],next:null,total:2});
+  await assert.rejects(manual(), /duplicate/);
+  feed=()=>({items:[raw('one')],next:null,total:2});
+  await assert.rejects(manual(), /count/);
+  feed=()=>({items:[raw('one')],next:null,total:1});
+  await manual();
+  await assert.rejects(manual(), /coverage/);
+  assert.ok(records.has(path('old')));
+});
+test('bounded deletion checkpoints avoid recounting a committed batch on resume', async () => {
+  setupVerified();
+  for(let i=0;i<205;i++) seed('old'+String(i).padStart(3,'0'));
+  await manual();await manual();await manual();
+  const first=await manual();
+  assert.equal(first.complete,false);
+  assert.equal(first.cleanupProgress.deleted,200);
+  const second=await manual();
+  assert.equal(second.complete,true);
+  assert.equal(second.stats.deleted,5);
+  assert.equal(second.cleanupProgress.deleted,205);
+  const replay = await runStaleCleanup(undefined,{permanent:true,cleanupRun:second.cleanupProgress.run});
+  assert.equal(replay.complete,true);
+  assert.equal(replay.stats.deleted,0);
+  await assert.rejects(runStaleCleanup(undefined,{permanent:true,cleanupRun:"stale"}), /session changed/);
 });

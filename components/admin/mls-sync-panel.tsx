@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { CleanupProgress } from "@/lib/mls/types";
+
 type SyncMode = "full" | "incremental" | "cleanup";
 
 interface SyncCounts {
@@ -18,6 +20,8 @@ interface SyncResponse {
   success: boolean;
   counts?: SyncCounts;
   result?: {
+    complete?: boolean;
+    cleanupProgress?: CleanupProgress;
     mode?: string;
     startedAt?: string;
     finishedAt?: string;
@@ -54,6 +58,7 @@ interface SecretsCheckResponse {
 interface ListingsStatsResponse {
   success: boolean;
   stats?: {
+    manualCleanup?: CleanupProgress;
     totalRows: number;
     visibleRows: number;
     checkedAt: string;
@@ -70,7 +75,8 @@ interface ListingsStatsResponse {
     schedulerLastRunStatus: string | null;
     schedulerLastRunUpdated: number;
     schedulerLastRunCreated: number;
-    schedulerLastRunDeleted: number;
+    schedulerLastRunHidden: number;
+    schedulerLastRunDeleted: number | null;
     schedulerLastRunFetched: number;
     schedulerLastRunFiltered: number;
     schedulerLastError: string | null;
@@ -80,7 +86,8 @@ interface ListingsStatsResponse {
     manualLastRunStatus: string | null;
     manualLastRunUpdated: number;
     manualLastRunCreated: number;
-    manualLastRunDeleted: number;
+    manualLastRunHidden: number;
+    manualLastRunDeleted: number | null;
     manualLastRunFetched: number;
     manualLastRunFiltered: number;
     manualLastError: string | null;
@@ -116,7 +123,7 @@ function mergeSyncCounts(current: SyncCounts | null, incoming: SyncCounts | null
   if (!current) {
     return {
       ...incoming,
-      deleted: incoming.deleted ?? incoming.archived
+      deleted: incoming.deleted
     };
   }
 
@@ -125,7 +132,7 @@ function mergeSyncCounts(current: SyncCounts | null, incoming: SyncCounts | null
     filtered: current.filtered + incoming.filtered,
     created: current.created + incoming.created,
     updated: current.updated + incoming.updated,
-    deleted: (current.deleted ?? current.archived) + (incoming.deleted ?? incoming.archived),
+    deleted: current.deleted == null || incoming.deleted == null ? undefined : current.deleted + incoming.deleted,
     archived: current.archived + incoming.archived,
     failed: current.failed + incoming.failed
   };
@@ -145,6 +152,7 @@ export function MlsSyncPanel() {
   const [isRunningCleanupAll, setIsRunningCleanupAll] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [fullAllRunsCompleted, setFullAllRunsCompleted] = useState(0);
+  const [progress, setProgress] = useState<CleanupProgress>();
   const [cleanupRunsCompleted, setCleanupRunsCompleted] = useState(0);
   const [isLoadingStats, setIsLoadingStats] = useState(false);
   const [listingsStats, setListingsStats] = useState<ListingsStatsResponse["stats"] | null>(null);
@@ -157,7 +165,7 @@ export function MlsSyncPanel() {
     setDiagnosticLogs((prev) => (prev ? `${prev}\n${payload}` : payload));
   }
 
-  async function runSync(mode: SyncMode, options?: { resetCursorToFirstPage?: boolean }): Promise<SyncResponse> {
+  async function runSync(mode: SyncMode, options?: { resetCursorToFirstPage?: boolean; cleanupRun?: string }): Promise<SyncResponse> {
     if (!adminToken.trim()) {
       setErrorMessage("Admin token is required.");
       throw new Error("Admin token is required.");
@@ -170,6 +178,7 @@ export function MlsSyncPanel() {
 
     try {
       const body: Record<string, string | boolean> = { mode, connectorKind: "ddf-treb" };
+      if (mode === "cleanup" && options?.cleanupRun) body.cleanupRun = options.cleanupRun;
       if (mode === "incremental" && sinceIso.trim()) {
         body.sinceIso = sinceIso.trim();
       }
@@ -194,7 +203,8 @@ export function MlsSyncPanel() {
       }
 
       setLastCounts(json.counts ?? null);
-      setSuccessMessage(`Sync completed successfully (${mode}).`);
+      if (json.result?.cleanupProgress) setProgress(json.result.cleanupProgress);
+      setSuccessMessage(json.result?.complete === false ? "Batch saved. More work remains." : `Sync completed successfully (${mode}).`);
       const stats = json.result?.stats;
       const hiddenByReason = stats?.hiddenByReason ?? {};
       const hiddenByReasonText =
@@ -205,7 +215,7 @@ export function MlsSyncPanel() {
           : "none";
 
       appendDiagnosticLog([
-        `[sync] ${new Date().toISOString()} mode=${mode} status=success`,
+        `[sync] ${new Date().toISOString()} mode=${mode} status=${json.result?.complete === false ? "partial" : "success"}`,
         `[sync] fetched=${stats?.fetched ?? json.counts?.fetched ?? 0} filtered=${stats?.filtered ?? json.counts?.filtered ?? 0} normalized=${stats?.normalized ?? 0}`,
         `[sync] included=${stats?.included ?? 0} excluded=${stats?.excluded ?? 0} excludedPermToAdvertiseFalse=${stats?.excludedPermToAdvertiseFalse ?? 0}`,
         `[sync] created=${stats?.created ?? json.counts?.created ?? 0} updated=${stats?.updated ?? json.counts?.updated ?? 0} upserted=${stats?.upserted ?? 0} unchanged=${stats?.unchanged ?? 0}`,
@@ -215,7 +225,7 @@ export function MlsSyncPanel() {
       if (json.result?.notes && json.result.notes.length > 0) {
         appendDiagnosticLog(json.result.notes.map((note) => `[sync-note] ${note}`));
       }
-      await loadListingsStats();
+      if (mode !== "cleanup" || json.result?.complete) await loadListingsStats();
       return json;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Sync failed.";
@@ -247,6 +257,7 @@ export function MlsSyncPanel() {
         throw new Error(json?.error || `Listings stats failed with status ${response.status}.`);
       }
       setListingsStats(json.stats);
+      setProgress(json.stats.manualCleanup);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to load listings stats.";
       appendDiagnosticLog([`[stats-error] ${new Date().toISOString()} message=${message}`]);
@@ -310,7 +321,7 @@ export function MlsSyncPanel() {
         const reachedEnd = notes.some((note) => /reached end of feed|cursor reset to page 1/i.test(note));
         if (reachedEnd) {
           setSuccessMessage(
-            `Full sync completed for all pages (cursor reached end of feed). Runs completed: ${i + 1}. Deleted records: ${cumulativeCounts?.deleted ?? cumulativeCounts?.archived ?? 0}.`
+            `Full sync completed for all pages (cursor reached end of feed). Runs completed: ${i + 1}. Hidden records: ${cumulativeCounts?.archived ?? 0}. Deleted records: ${cumulativeCounts?.deleted ?? "not recorded"}.`
           );
           return;
         }
@@ -329,12 +340,15 @@ export function MlsSyncPanel() {
     }
   }
 
+  const cleanup = progress || listingsStats?.manualCleanup;
+
   async function runCleanupUntilEnd() {
     if (isRunningCleanupAll) return;
     setIsRunningCleanupAll(true);
     pagedLoopActiveRef.current = true;
     stopRequestedRef.current = false;
     setCleanupRunsCompleted(0);
+    let cleanupRun: string | undefined;
     setErrorMessage("");
     setSuccessMessage("");
 
@@ -348,7 +362,8 @@ export function MlsSyncPanel() {
           return;
         }
 
-        const json = await runSync("cleanup");
+        const json = await runSync("cleanup", { cleanupRun });
+        cleanupRun = json.result?.cleanupProgress?.run;
         cumulativeCounts = mergeSyncCounts(cumulativeCounts, json.counts);
         setLastCounts(cumulativeCounts);
         setCleanupRunsCompleted(i + 1);
@@ -358,11 +373,9 @@ export function MlsSyncPanel() {
           return;
         }
 
-        const notes = json.result?.notes || [];
-        const reachedEnd = notes.some((note) => /cleanup reached end of current active feed/i.test(note));
-        if (reachedEnd) {
+        if (json.result?.complete && json.result.cleanupProgress?.phase === "complete") {
           setSuccessMessage(
-            `Cleanup completed for the full active feed. Runs completed: ${i + 1}. Deleted records: ${cumulativeCounts?.deleted ?? cumulativeCounts?.archived ?? 0}.`
+            `Cleanup complete. Permanently deleted across this sweep: ${json.result.cleanupProgress.deleted}.`
           );
           return;
         }
@@ -578,6 +591,14 @@ export function MlsSyncPanel() {
       )}
       {errorMessage && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{errorMessage}</p>}
 
+      {cleanup && (
+        <div className="mt-4 rounded-xl border border-brand-100 p-4 text-sm">
+          <p className="font-semibold">Manual cleanup: {cleanup.phase}</p>
+          <p>Feed pages: {cleanup.pages} · Feed records: {cleanup.feedRows} · Stored listings checked: {cleanup.checked}</p>
+          <p>Confirmed obsolete: {cleanup.deleted + cleanup.pendingConfirmed} · Permanently deleted: {cleanup.deleted} · Failed deletion batches: {cleanup.failures}</p>
+          <p>Remaining to check: {cleanup.phase === "complete" ? 0 : cleanup.phase === "delete" ? Math.max(0, cleanup.estimatedTotal - cleanup.checked) + " (estimate)" : "Awaiting verified feed"}</p>
+        </div>
+      )}
       {lastCounts && (
         <div className="mt-5 rounded-xl border border-brand-100 bg-brand-50/70 p-4">
           <p className="text-sm font-semibold text-brand-900">Last Sync Counts</p>
@@ -586,7 +607,8 @@ export function MlsSyncPanel() {
             <p>Filtered: {lastCounts.filtered}</p>
               <p>Created: {lastCounts.created}</p>
               <p>Updated: {lastCounts.updated}</p>
-              <p>Deleted: {lastCounts.deleted ?? lastCounts.archived}</p>
+              <p>Hidden: {lastCounts.archived}</p>
+              <p>Deleted: {lastCounts.deleted ?? "Not recorded"}</p>
               <p>Failed: {lastCounts.failed}</p>
             </div>
           </div>
@@ -620,9 +642,9 @@ export function MlsSyncPanel() {
               <p>
                 Incremental Sweep Started: {listingsStats.incrementalSweepStartedAt ? new Date(listingsStats.incrementalSweepStartedAt).toLocaleString() : "-"}
               </p>
-              <p>Cleanup Next Page: {listingsStats.cleanupNextPage}</p>
+              <p>Scheduled cleanup next page: {listingsStats.cleanupNextPage}</p>
               <p>
-                Cleanup Cursor Updated: {listingsStats.cleanupCursorUpdatedAt ? new Date(listingsStats.cleanupCursorUpdatedAt).toLocaleString() : "-"}
+                Scheduled cleanup cursor updated: {listingsStats.cleanupCursorUpdatedAt ? new Date(listingsStats.cleanupCursorUpdatedAt).toLocaleString() : "-"}
               </p>
             </div>
           </div>
@@ -635,7 +657,8 @@ export function MlsSyncPanel() {
               <p>Mode: {listingsStats.manualLastRunMode ?? "-"}</p>
               <p>Updated Records: {listingsStats.manualLastRunUpdated}</p>
               <p>Created Records: {listingsStats.manualLastRunCreated}</p>
-              <p>Deleted Records: {listingsStats.manualLastRunDeleted}</p>
+              <p>Hidden Records: {listingsStats.manualLastRunHidden}</p>
+              <p>Deleted Records: {listingsStats.manualLastRunDeleted ?? "Not recorded"}</p>
               <p>
                 Fetched/Filtered: {listingsStats.manualLastRunFetched}/{listingsStats.manualLastRunFiltered}
               </p>
@@ -651,7 +674,8 @@ export function MlsSyncPanel() {
               <p>Mode: {listingsStats.schedulerLastRunMode ?? "-"}</p>
               <p>Updated Records: {listingsStats.schedulerLastRunUpdated}</p>
               <p>Created Records: {listingsStats.schedulerLastRunCreated}</p>
-              <p>Deleted Records: {listingsStats.schedulerLastRunDeleted}</p>
+              <p>Hidden Records: {listingsStats.schedulerLastRunHidden}</p>
+              <p>Deleted Records: {listingsStats.schedulerLastRunDeleted ?? "Not recorded"}</p>
               <p>
                 Fetched/Filtered: {listingsStats.schedulerLastRunFetched}/{listingsStats.schedulerLastRunFiltered}
               </p>

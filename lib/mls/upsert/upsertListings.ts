@@ -17,7 +17,7 @@ const TRACKED_FIELDS: Array<keyof MLSListingFirestoreDocument> = [
   "hiddenReason"
 ];
 
-export async function upsertNormalizedListings(listings: NormalizedMLSListing[], nowIso: string): Promise<{
+export async function upsertNormalizedListings(listings: NormalizedMLSListing[], nowIso: string, options?: { existingOnly: boolean }): Promise<{
   created: number;
   updated: number;
   upserted: number;
@@ -55,7 +55,7 @@ export async function upsertNormalizedListings(listings: NormalizedMLSListing[],
   for (const listing of unique) {
     const existing = stored.get(listing.listingId) ?? null;
     // Do not fill the database with never-public out-of-area records.
-    if (!existing && !listing.isVisible) continue;
+    if (!existing && (options?.existingOnly || !listing.isVisible)) continue;
     const doc = toFirestoreDoc(listing, nowIso, existing);
 
     if (existing && meaningfulListingEqual(existing, listing)) {

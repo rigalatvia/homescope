@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import ListingsLoading from "@/components/listings/listings-loading";
 import Link from "next/link";
 import { MapPinned } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
@@ -71,11 +73,19 @@ export async function generateMetadata({
   };
 }
 
-export default async function ListingsPage({
-  searchParams
-}: {
+interface ListingsPageProps {
   searchParams: { [key: string]: string | string[] | undefined };
-}) {
+}
+
+export default function ListingsPage({ searchParams }: ListingsPageProps) {
+  return (
+    <Suspense fallback={<ListingsLoading />}>
+      <ListingResults searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function ListingResults({ searchParams }: ListingsPageProps) {
   const currentListingsUrl = buildCurrentListingsUrl(searchParams);
   const filters = parseListingFilters({
     city: toString(searchParams.city),
