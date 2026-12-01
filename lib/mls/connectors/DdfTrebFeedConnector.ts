@@ -148,7 +148,9 @@ export class DdfTrebFeedConnector implements MLSFeedConnector {
   }
 
   private activeCleanupFilter() {
-    return "(" + buildDefaultResidentialFilter() + ") and StandardStatus eq 'Active'";
+    // DDF rejects a StandardStatus predicate. fetchVerifiedActivePage checks
+    // every returned status before the page can enter the cleanup manifest.
+    return buildDefaultResidentialFilter();
   }
 
   private async countedPropertyPage(url: URL) {
